@@ -34,10 +34,11 @@ concurrency:
 jobs:
   backend:
     name: Deploy Backend
+    if: github.repository != 'dieterlab969/hi.events'
     runs-on: ubuntu-24.04
 
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
 
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
@@ -125,7 +126,7 @@ jobs:
     needs: backend
 
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
 
       - name: Set Deployment Environment
         run: |
