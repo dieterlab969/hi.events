@@ -75,6 +75,7 @@ printf '%s\n' 'sysuser ALL=(root) NOPASSWD: /usr/bin/systemctl restart getkenka-
 visudo -cf /etc/sudoers.d/getkenka-release >/dev/null
 php-fpm8.3 -t
 systemctl reload php8.3-fpm
+chown sysuser:www-data /run/php/getkenka-fpm.sock
 systemctl daemon-reload
 systemctl enable getkenka-frontend.service
 

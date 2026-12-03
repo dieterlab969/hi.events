@@ -6,8 +6,8 @@ site=/etc/nginx/sites-available/getkenka.com.conf
 backup="$site.before-getkenka-$(date -u +%Y%m%dT%H%M%SZ)"
 
 health_response='import json, sys; sys.exit(json.load(sys.stdin).get("status") != "ok")'
-curl -fsS --max-time 8 -H 'Host: getkenka.com' http://10.0.0.2:18084/api/up | python3 -c "$health_response"
-curl -fsS --max-time 8 -H 'Host: getkenka.com' http://10.0.0.2:18084/auth/login -o /dev/null
+curl -fsS --max-time 8 -H 'Host: getkenka.com' http://10.0.0.2/api/up | python3 -c "$health_response"
+curl -fsS --max-time 8 -H 'Host: getkenka.com' http://10.0.0.2/auth/login -o /dev/null
 cp -p -- "$site" "$backup"
 install -m 0644 "$source_dir/nginx-vps.conf" "$site"
 

@@ -29,7 +29,7 @@ Before switching public traffic, build the first production revision and assembl
 /var/www/getkenka/.deploy/bin/deploy-release.sh bootstrap "$release_sha" < "$release_archive"
 ```
 
-The Ubuntu server block listens privately on `10.0.0.2:18084` over WireGuard and on `127.0.0.1:18084` for local health checks. From the VPS, verify that `curl -fsS -H 'Host: getkenka.com' http://10.0.0.2:18084/api/up` returns `{"status":"ok"}`. Then run `scripts/getkenka/switch-vps.sh` as a VPS administrator. It backs up `/etc/nginx/sites-available/getkenka.com.conf`, keeps TLS on the VPS, and restores the backup if the config test or health check fails.
+The Ubuntu server block uses the existing port 80 listener for the VPS at `10.0.0.1` and `127.0.0.1:18084` for local health checks. It allows only the VPS and loopback addresses. From the VPS, verify that `curl -fsS -H 'Host: getkenka.com' http://10.0.0.2/api/up` returns `{"status":"ok"}`. Then run `scripts/getkenka/switch-vps.sh` as a VPS administrator. It backs up `/etc/nginx/sites-available/getkenka.com.conf`, keeps TLS on the VPS, and restores the backup if the config test or health check fails.
 
 Production database and application keys live in the permission-restricted `backend.env` on Ubuntu. The fresh installation logs mail locally. Configure the production mail provider and Stripe credentials through the approved secret manager before using those integrations.
 
