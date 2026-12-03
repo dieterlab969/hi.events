@@ -1,0 +1,163 @@
+name: GETKENKA
+
+on:
+  pull_request:
+  merge_group:
+  push:
+    branches: [develop, production]
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_DB: hievents_test
+          POSTGRES_USER: hievents
+          POSTGRES_PASSWORD: test-only
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U hievents -d hievents_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_USERNAME: hievents
+      DB_PASSWORD: test-only
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: bcmath, curl, gd, intl, mbstring, pdo_pgsql, sodium, xml, xmlwriter, zip
+          tools: composer:v2
+          coverage: none
+      - run: composer install --prefer-dist --no-progress --no-interaction
+      - run: vendor/bin/pint --test
+      - run: php -d memory_limit=1G vendor/bin/phpunit --no-coverage --testsuite=Unit
+      - run: php -d memory_limit=1G vendor/bin/phpunit --no-coverage --testsuite=Feature
+
+  frontend:
+    name: Frontend checks and build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install locked dependencies
+        working-directory: frontend
+        run: npm exec --yes --package=yarn@1.22.22 -- yarn install --frozen-lockfile --non-interactive
+      - name: Lint changed frontend lines
+        env:
+          LINT_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+        run: python3 scripts/getkenka/lint-frontend.py "$LINT_BASE"
+      - name: Type check
+        working-directory: frontend
+        run: npx --no-install tsc --noEmit
+      - name: Build frontend
+        working-directory: frontend
+        run: |
+          env -i PATH="$PATH" HOME="$HOME" NODE_OPTIONS=--max-old-space-size=6144 npm run build:ssr:client
+          env -i PATH="$PATH" HOME="$HOME" NODE_OPTIONS=--max-old-space-size=6144 npm run build:ssr:server
+      - name: Package tested revision
+        if: github.event_name == 'push' && github.ref == 'refs/heads/production'
+        run: |
+          git archive --format=tar HEAD > "$RUNNER_TEMP/getkenka.tar"
+          tar -rf "$RUNNER_TEMP/getkenka.tar" frontend/dist
+          gzip "$RUNNER_TEMP/getkenka.tar"
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/production'
+        with:
+          name: getkenka-${{ github.sha }}
+          path: ${{ runner.temp }}/getkenka.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  required:
+    name: GETKENKA required checks
+    if: always()
+    needs: [backend, frontend]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      BACKEND_RESULT: ${{ needs.backend.result }}
+      FRONTEND_RESULT: ${{ needs.frontend.result }}
+    steps:
+      - run: test "$BACKEND_RESULT" = success && test "$FRONTEND_RESULT" = success
+
+  deploy:
+    name: Deploy to Ubuntu
+    if: github.repository == 'dieterlab969/hi.events' && github.event_name == 'push' && github.ref == 'refs/heads/production'
+    needs: required
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    concurrency:
+      group: getkenka-production
+      cancel-in-progress: false
+    environment:
+      name: production
+      url: https://getkenka.com
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: getkenka-${{ github.sha }}
+          path: ${{ runner.temp }}/release
+      - name: Deploy and verify release
+        shell: bash
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_BASTION_HOST: ${{ vars.DEPLOY_BASTION_HOST }}
+          DEPLOY_BASTION_PORT: ${{ vars.DEPLOY_BASTION_PORT }}
+          DEPLOY_BASTION_USER: ${{ vars.DEPLOY_BASTION_USER }}
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ vars.DEPLOY_USER }}
+        run: |
+          umask 077
+          ssh_dir=$(mktemp -d)
+          trap 'rm -rf -- "$ssh_dir"' EXIT
+          : "${DEPLOY_SSH_KEY:?Production SSH key is required}"
+          : "${DEPLOY_KNOWN_HOSTS:?Production SSH host keys are required}"
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$ssh_dir/key"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          cat > "$ssh_dir/config" <<EOF
+          Host *
+            BatchMode yes
+            ConnectTimeout 15
+            IdentitiesOnly yes
+            IdentityFile $ssh_dir/key
+            StrictHostKeyChecking yes
+            UserKnownHostsFile $ssh_dir/known_hosts
+          Host bastion
+            HostName ${DEPLOY_BASTION_HOST:?Production bastion host is required}
+            Port ${DEPLOY_BASTION_PORT:?Production bastion port is required}
+            User ${DEPLOY_BASTION_USER:?Production bastion user is required}
+          Host ubuntu-release
+            HostName ${DEPLOY_HOST:?Production host is required}
+            User ${DEPLOY_USER:?Production user is required}
+            ProxyJump bastion
+          EOF
+          current_sha=$(git ls-remote --exit-code "https://github.com/$GITHUB_REPOSITORY.git" refs/heads/production | cut -f1)
+          if [[ "$current_sha" != "$GITHUB_SHA" ]]; then
+            echo 'A newer production revision superseded this deployment.'
+            exit 0
+          fi
+          ssh -F "$ssh_dir/config" ubuntu-release "deploy $GITHUB_SHA" < "$RUNNER_TEMP/release/getkenka.tar.gz"

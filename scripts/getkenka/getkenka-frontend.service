@@ -1,0 +1,18 @@
+[Unit]
+Description=GETKENKA React SSR frontend
+After=network.target
+
+[Service]
+User=sysuser
+Group=www-data
+WorkingDirectory=/var/www/getkenka/.deploy/current/frontend
+Environment=NODE_ENV=production
+Environment=NODE_PORT=/var/www/getkenka/.deploy/frontend.sock
+UMask=0007
+ExecStartPre=/usr/bin/rm -f /var/www/getkenka/.deploy/frontend.sock
+ExecStart=/var/www/getkenka/.deploy/node/bin/node --import ./instrument.mjs server.js
+Restart=on-failure
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
