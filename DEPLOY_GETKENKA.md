@@ -19,7 +19,7 @@ A production push packages the exact tested commit and its frontend builds. The 
 
 ## Jenkins job
 
-Create a Pipeline job named `getkenka pipeline` and use the repository’s `Jenkinsfile`. Its checkout is restricted to `production`, and it polls that branch on a staggered two-minute schedule. The first build records the SCM revision for polling. The Ubuntu Jenkins agent needs Git, PHP 8.3 with Composer, Node/npm, and access to the public GitHub repository and package registries. The job uses no deployment credentials.
+The `getkenka pipeline` job checks out `production` and polls that branch on a staggered two-minute schedule. It was initialized with an inline copy of the repository’s `Jenkinsfile`. The first build records the SCM revision for polling. The Ubuntu Jenkins agent needs Git, PHP 8.3 with Composer, Node/npm, and access to the public GitHub repository and package registries. The [training guide](GETKENKA_CI_CD_TRAINING.md#2-create-and-verify-the-jenkins-job) covers creating an equivalent job and moving its definition into source control.
 
 ## Ubuntu setup and VPS cutover
 

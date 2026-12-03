@@ -18,7 +18,7 @@ flowchart LR
 | Component | State |
 | --- | --- |
 | GitHub Actions | The workflow is pushed to the CI/CD ticket branch. A pull request run, required checks, and production environment credentials are pending GitHub admin access. |
-| Jenkins | The `Jenkinsfile` is pushed. Creation of the `getkenka pipeline` job is pending authenticated Jenkins access. |
+| Jenkins | The `getkenka pipeline` job is created. It runs an inline copy of the `Jenkinsfile`, checks out `production`, and has two-minute SCM polling configured. |
 | Repository webhook | The GitHub-to-Jenkins webhook is pending. The Jenkinsfile defines an SCM polling trigger that can build the release branch while webhook access is being arranged. |
 | Ubuntu and VPS | The initial production release is live. The VPS forwards HTTPS requests to Ubuntu over WireGuard. The release rollback logic passed an isolated test. |
 
@@ -46,7 +46,9 @@ GitHub delivers these events directly to Actions. A pull request starts CI, a pr
 
 Use an account that can create, configure, and build Pipeline jobs. The Jenkins agent needs Git and the project’s build tools. GETKENKA uses PHP 8.3 with Composer and Node 22 with Yarn, as shown in [Jenkinsfile](Jenkinsfile). Store private repository credentials in Jenkins Credentials and use the credential ID in the job configuration. [Jenkins Pipeline setup](https://www.jenkins.io/doc/book/pipeline/getting-started/)
 
-1. Put the reviewed `Jenkinsfile` on the release branch. In Jenkins, select **New Item**, enter `getkenka pipeline`, and choose **Pipeline**. For a training project, use that project’s name.
+The GETKENKA job was created while the `Jenkinsfile` was awaiting merge. The authenticated setup sent Pipeline job XML to `POST /createItem?name=getkenka%20pipeline`, verified the job through its JSON API, and queued the first build. The job uses **Pipeline script** with a copy of the reviewed file in the Groovy sandbox, and its checkout step builds `production`. Move the definition to **Pipeline script from SCM** after the `Jenkinsfile` reaches that branch so future changes follow the release PR. The job checks out the public repository and can run independently of the admin token used for setup. [GETKENKA Jenkins job](https://build.getkenka.com/job/getkenka%20pipeline/) · [Jenkins Remote Access API](https://www.jenkins.io/doc/book/using/remote-access-api/)
+
+1. Put the reviewed `Jenkinsfile` on the release branch. In Jenkins, select **New Item**, enter `getkenka pipeline`, and choose **Pipeline**. For a training project, use that project’s name, Git URL, and release branch in both the job settings and the Jenkinsfile.
 2. In the **Pipeline** section, select **Pipeline script from SCM** and enter the following settings.
 
    | Setting | GETKENKA value |
