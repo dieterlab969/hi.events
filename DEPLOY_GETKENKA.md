@@ -1,5 +1,7 @@
 # GETKENKA delivery
 
+For first-time setup, webhook configuration, and a staging exercise, see the [CI/CD training guide](GETKENKA_CI_CD_TRAINING.md).
+
 Pull requests, merge queue checks, and pushes to `develop` and `production` run the GETKENKA GitHub Actions workflow. Require the **GETKENKA required checks** job on both branches and require changes to go through a pull request. The job succeeds only when the backend and frontend jobs pass. Use the `production` branch for Ubuntu releases.
 
 ## Checks and builds
